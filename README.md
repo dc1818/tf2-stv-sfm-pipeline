@@ -4,7 +4,8 @@ Windows tools for turning Team Fortress 2 SourceTV or POV demos into SFM-ready c
 
 The pipeline parses the demo once, captures final client animation through retail
 TF2 and HLAE, and writes one importable `.agr` file per selected clip. It also
-includes setup tools for bringing current TF2 content into Source Filmmaker.
+includes a guarded SFM map preparer, the working live-TF2 texture mount, and
+recovery for the legacy `tf_fix` search path used by older bundles.
 
 ## Start here
 

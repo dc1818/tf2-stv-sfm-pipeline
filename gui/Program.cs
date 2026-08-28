@@ -196,7 +196,7 @@ namespace Tf2StvSfmGui
             layout.SetColumnSpan(setupActions, 3);
             layout.Controls.Add(setupActions, 0, 4);
 
-            Label note = Label("The app extracts current TF2 models, materials, particles, and sounds only when they are missing. It never mounts your live TF2 folder into SFM.");
+            Label note = Label("The app keeps TF2 textures available through the selected live TF2 folder. It removes only the incompatible legacy tf_fix mount, and backs up gameinfo.txt before either change.");
             note.MaximumSize = new Size(850, 0);
             note.ForeColor = Color.Silver;
             layout.SetColumnSpan(note, 3);
@@ -337,7 +337,11 @@ namespace Tf2StvSfmGui
             changePathsButton.Width = 155;
             changePathsButton.Height = 36;
             changePathsButton.Click += OpenSetupPaths;
+            Button prepareMap = Button("Prepare map for SFM...", 165);
+            prepareMap.Height = 36;
+            prepareMap.Click += async delegate { await PrepareMapForSfm(null); };
             actions.Controls.Add(buildButton);
+            actions.Controls.Add(prepareMap);
             actions.Controls.Add(cancelButton);
             actions.Controls.Add(openButton);
             actions.Controls.Add(changePathsButton);
@@ -383,24 +387,20 @@ namespace Tf2StvSfmGui
             return File.Exists(Path.Combine(SfmRoot(), "game", "usermod", "gameinfo.txt"));
         }
 
-        private bool HasContent(out int buildables, out int materials, out int particles, out int sounds)
+        private bool IsLiveTf2Mounted()
         {
-            string fix = Path.Combine(SfmRoot(), "game", "tf_fix");
-            string models = Path.Combine(fix, "models", "buildables");
-            string material = Path.Combine(fix, "materials");
-            string particle = Path.Combine(fix, "particles");
-            string sound = Path.Combine(fix, "sound");
-            buildables = Directory.Exists(models) ? Directory.GetFiles(models, "*.mdl", SearchOption.AllDirectories).Length : 0;
-            materials = Directory.Exists(material) ? Directory.GetFiles(material, "*.*", SearchOption.AllDirectories).Length : 0;
-            particles = Directory.Exists(particle) ? Directory.GetFiles(particle, "*.*", SearchOption.AllDirectories).Length : 0;
-            sounds = Directory.Exists(sound) ? Directory.GetFiles(sound, "*.*", SearchOption.AllDirectories).Length : 0;
-            return buildables > 0 && materials > 0 && particles > 0 && sounds > 0;
+            string gameInfo = Path.Combine(SfmRoot(), "game", "usermod", "gameinfo.txt");
+            if (!File.Exists(gameInfo)) return false;
+            string expected = Path.Combine(Tf2Root(), "tf").Replace('\\', '/').TrimEnd('/');
+            string text = File.ReadAllText(gameInfo).Replace('\\', '/');
+            return text.IndexOf(expected, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private bool IsTfFixEnabled()
         {
             string gameInfo = Path.Combine(SfmRoot(), "game", "usermod", "gameinfo.txt");
-            return File.Exists(gameInfo) && File.ReadAllText(gameInfo).IndexOf("tf_fix", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!File.Exists(gameInfo)) return false;
+            return Regex.IsMatch(File.ReadAllText(gameInfo), @"(?im)^[ \t]*""?Game""?[ \t]+""?tf_fix""?[ \t]*$");
         }
 
         private string AdvancedFxRigPath()
@@ -423,29 +423,25 @@ namespace Tf2StvSfmGui
 
         private void RefreshSetupState()
         {
-            int buildables = 0;
-            int materials = 0;
-            int particles = 0;
-            int sounds = 0;
             bool hasHlae = File.Exists(hlaeBox.Text) && hlaeBox.Text.EndsWith("HLAE.exe", StringComparison.OrdinalIgnoreCase);
             bool hasTf2 = HasValidTf2();
             bool hasSfm = HasValidSfm();
-            bool hasContent = hasSfm && HasContent(out buildables, out materials, out particles, out sounds);
             bool enabled = hasSfm && IsTfFixEnabled();
+            bool liveContent = hasTf2 && hasSfm && IsLiveTf2Mounted();
             bool hasRig = hasSfm && HasAdvancedFxRig();
             StringBuilder text = new StringBuilder();
             text.AppendLine((hasHlae ? "PASS" : "NEEDS ACTION") + "  HLAE.exe: " + (hasHlae ? hlaeBox.Text : "choose it above"));
             text.AppendLine((hasTf2 ? "PASS" : "NEEDS ACTION") + "  TF2 folder: " + (hasTf2 ? Tf2Root() : "choose the folder containing tf_win64.exe"));
             text.AppendLine((hasSfm ? "PASS" : "NEEDS ACTION") + "  SFM folder: " + (hasSfm ? SfmRoot() : "choose the folder containing game\\usermod\\gameinfo.txt"));
-            text.AppendLine((hasContent ? "PASS" : "NEEDS ACTION") + "  Current TF2 content: " + buildables + " buildable models, " + materials + " material files, " + particles + " particle files, " + sounds + " sound files");
-            text.AppendLine((enabled ? "PASS" : "NEEDS ACTION") + "  SFM search path: tf_fix " + (enabled ? "enabled" : "not enabled"));
+            text.AppendLine((liveContent ? "PASS" : "NEEDS ACTION") + "  TF2 textures/content: " + (liveContent ? "selected TF2 tf folder is mounted" : "selected TF2 tf folder is not mounted"));
+            text.AppendLine((!enabled ? "PASS" : "NEEDS ACTION") + "  SFM compatibility: legacy tf_fix " + (enabled ? "must be replaced" : "is not mounted"));
             text.AppendLine((hasRig ? "PASS" : "NEEDS ACTION") + "  AdvancedFX SFM game-record rig: " + (hasRig ? "installed" : "not installed"));
             setupState.Text = text.ToString();
-            setupState.ForeColor = hasHlae && hasTf2 && hasSfm && hasContent && enabled && hasRig ? Color.LightGreen : Color.Gainsboro;
+            setupState.ForeColor = hasHlae && hasTf2 && hasSfm && liveContent && !enabled && hasRig ? Color.LightGreen : Color.Gainsboro;
 
             if (!hasHlae || !hasTf2 || !hasSfm) {
                 returnToClipsButton.Visible = false;
-            } else if (!hasContent || !enabled || !hasRig) {
+            } else if (enabled || !liveContent || !hasRig) {
                 returnToClipsButton.Visible = false;
                 if (!busy && !setupAutomationRunning) {
                     BeginInvoke(new MethodInvoker(StartAutomaticSetup));
@@ -483,18 +479,13 @@ namespace Tf2StvSfmGui
 
         private async Task CompleteSetup()
         {
-            int models;
-            int materials;
-            int particles;
-            int sounds;
-            bool hasContent = HasContent(out models, out materials, out particles, out sounds);
             BeginSetupWork();
             try {
-                if (!hasContent) {
-                    await RunWorker("powershell.exe", PowerShellFile("Extract_Current_TF2_Content_For_SFM.ps1", "-IncludeSound -Tf2Root " + Quote(Tf2Root()) + " -SfmRoot " + Quote(SfmRoot())), root, setupLog);
+                if (IsTfFixEnabled()) {
+                    await RunWorker("powershell.exe", PowerShellFile("Disable_TF_Fix_In_SFM.ps1", "-SfmRoot " + Quote(SfmRoot())), root, setupLog);
                 }
-                if (!IsTfFixEnabled()) {
-                    await RunWorker("powershell.exe", PowerShellFile("Enable_TF_Fix_In_SFM.ps1", "-SfmRoot " + Quote(SfmRoot())), root, setupLog);
+                if (!IsLiveTf2Mounted()) {
+                    await RunWorker("powershell.exe", PowerShellFile("Mount_Live_TF2_Content_For_SFM.ps1", "-Tf2Root " + Quote(Tf2Root()) + " -SfmRoot " + Quote(SfmRoot())), root, setupLog);
                 }
                 if (!HasAdvancedFxRig()) {
                     await RunWorker("powershell.exe", PowerShellFile("Install_AdvancedFX_SFM_Rig.ps1", "-SfmRoot " + Quote(SfmRoot())), root, setupLog);
@@ -519,7 +510,7 @@ namespace Tf2StvSfmGui
             setupLog.Clear();
             lock (logLock) { pendingSetupLog.Length = 0; }
             setupProgress.Value = 0;
-            setupState.Text = "Working... the log below will update as files are extracted.";
+            setupState.Text = "Working... preserving TF2 textures, checking SFM compatibility, and validating the import rig.";
         }
 
         private void EndSetupWork(string message, bool success)
@@ -598,6 +589,43 @@ namespace Tf2StvSfmGui
             string extra = "-ProjectDirectory " + Quote(clipDirectory) + " -SourceDemo " + Quote(demoBox.Text) + " -ParserDirectory " + Quote(parserDirectory);
             Append(jobLog, "[3/3] Writing combined project metadata...\r\n");
             return RunWorker("powershell.exe", PowerShellFile("Finalize_HLAE_Project.ps1", extra), root, jobLog);
+        }
+
+        private async Task PrepareMapForSfm(string suppliedPath)
+        {
+            if (busy) return;
+            string sfmMaps = Path.Combine(SfmRoot(), "game", "usermod", "maps");
+            if (!Directory.Exists(sfmMaps)) { MessageBox.Show(this, "Your verified SFM folder does not contain game\\usermod\\maps. Use Change setup paths first.", Text); return; }
+            string input = suppliedPath;
+            if (String.IsNullOrEmpty(input)) {
+                using (OpenFileDialog dialog = new OpenFileDialog()) {
+                    dialog.Title = "Choose a TF2 map to prepare for SFM";
+                    dialog.Filter = "TF2 maps (*.bsp;*.bsp.bz2)|*.bsp;*.bsp.bz2";
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    input = dialog.FileName;
+                }
+            }
+            if (!File.Exists(input) || (!input.EndsWith(".bsp", StringComparison.OrdinalIgnoreCase) && !input.EndsWith(".bsp.bz2", StringComparison.OrdinalIgnoreCase))) {
+                MessageBox.Show(this, "Choose or drop exactly one .bsp or .bsp.bz2 map file.", Text);
+                return;
+            }
+            BeginJob();
+            try {
+                string name = Path.GetFileName(input);
+                string baseName = name.EndsWith(".bsp.bz2", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 8) : Path.GetFileNameWithoutExtension(name);
+                Append(jobLog, "Preparing only the selected map: " + input + "\r\n");
+                await RunWorker("powershell.exe", PowerShellFile("Extract_TF2_Map_For_SFM.ps1", "-MapPath " + Quote(input)), root, jobLog);
+                string prepared = Path.Combine(Path.GetDirectoryName(input), baseName + "_sfm_ready", "maps", baseName + ".bsp");
+                if (!File.Exists(prepared)) throw new FileNotFoundException("The map preparer finished without creating the expected BSP.", prepared);
+                Directory.CreateDirectory(sfmMaps);
+                string installedMap = Path.Combine(sfmMaps, baseName + ".bsp");
+                Append(jobLog, "Installing only the selected map:\r\n  " + prepared + "\r\n  -> " + installedMap + "\r\n");
+                File.Copy(prepared, installedMap, true);
+                string nav = Path.Combine(sfmMaps, baseName + ".nav");
+                if (File.Exists(nav)) File.Delete(nav);
+                FinishJob("Map installed in SFM: " + baseName + ". Restart SFM, then load it from Create Session.", true);
+            }
+            catch (Exception ex) { FinishJob(ex.Message, false); }
         }
 
         private string PowerShellFile(string fileName, string extra)
@@ -786,10 +814,16 @@ namespace Tf2StvSfmGui
             if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy;
         }
 
-        private void OnDemoDragDrop(object sender, DragEventArgs e)
+        private async void OnDemoDragDrop(object sender, DragEventArgs e)
         {
             string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
-            if (files != null && files.Length > 0 && files[0].EndsWith(".dem", StringComparison.OrdinalIgnoreCase)) demoBox.Text = files[0];
+            if (files == null || files.Length == 0) return;
+            string path = files[0];
+            if (path.EndsWith(".dem", StringComparison.OrdinalIgnoreCase)) {
+                demoBox.Text = path;
+            } else if (path.EndsWith(".bsp", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".bsp.bz2", StringComparison.OrdinalIgnoreCase)) {
+                await PrepareMapForSfm(path);
+            }
         }
 
         private void CancelWork(object sender, EventArgs e)

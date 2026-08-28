@@ -1,5 +1,5 @@
 TF2 STV to SFM retail HLAE capture pipeline
-Bundle version: 0.7.0
+Bundle version: 0.7.1
 Primary animation path: retail TF2 x64 + HLAE AfxHookSource mirv_agr
 Required HLAE: 2.189.0 or newer
 Capture rate: 30 fps
@@ -14,9 +14,10 @@ Verified in the build environment:
 - Launch arguments always include -insecure and +sv_lan 1; generated commands contain playdemo and never contain connect or matchmaking.
 - TF2 console output and AGR size progress are streamed to the terminal.
 - The resulting AGR header and version are validated before success is reported.
-- A backup-first SFM gameinfo tool mounts the user's current TF2 `tf` VPKs and loose content, with a restore BAT.
-- Mount hotfix: writes BOM-free UTF-8 KeyValues and uses normalized forward-slash paths; older SFM parsers reject a PowerShell UTF-8 BOM.
-- Recovery hotfix: restore scripts explicitly select the newest timestamped gameinfo backup and include an emergency restore BAT.
+- SFM content fix: the GUI preserves required textures through the selected live TF2 `tf` folder and does not extract a second local content tree.
+- An older `Game "tf_fix"` search path is replaced with the previously working live mount; each gameinfo edit creates a timestamped backup.
+- Live-mount path detection is slash-normalized so repeated setup cannot add duplicate search paths.
+- The in-GUI map preparer copies only the selected BSP and accepts either the file picker or drag-and-drop.
 - The GUI installs and validates the AdvancedFX `advancedfx_import_gameRecord.py` SFM rig in the selected SFM installation.
 - Packaging fix: the downloadable bundle retains the parser `src\\bin` source files required to build `export_all.exe`.
 

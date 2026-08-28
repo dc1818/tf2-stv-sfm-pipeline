@@ -20,26 +20,30 @@ Install these once:
 
 The main pipeline needs only retail TF2, HLAE, Rust, and Source Filmmaker.
 
-The setup page checks the AdvancedFX game-record rig separately from the TF2 content and
-`tf_fix` search path. It shows PASS only after
+The setup page checks the AdvancedFX game-record rig, mounts the selected live
+TF2 `tf` folder for current textures, and verifies that the old extracted
+`tf_fix` compatibility mount is disabled. It shows PASS only after
 `game\platform\scripts\sfm\animset\advancedfx_import_gameRecord.py` exists and passes
-content validation. If it is missing, the GUI installs it automatically.
+content validation. If the rig is missing, the GUI installs it automatically.
+If an older build added `Game "tf_fix"` to `gameinfo.txt`, the GUI creates a
+backup and removes only that line. It then preserves textures using the
+previously working live TF2 search path. The GUI never moves or deletes maps
+during this repair.
 
-## Fix missing current TF2 models
+## Current TF2 textures and legacy mounts
 
-If TF2 itself displays the demo correctly but SFM shows error models, run:
+Maps such as `koth_product` need current TF2 content for correct textures. The
+GUI mounts the selected live TF2 `tf` folder automatically and creates a
+timestamped `gameinfo.txt` backup first. It normalizes paths and will not add a
+duplicate line. To run the same operation manually, use:
 
 ```text
 Mount_Live_TF2_Content_For_SFM.bat
 ```
 
-This adds the installed TF2 `tf` directory to SFM's `game\usermod\gameinfo.txt`, so SFM can read the current TF2 VPKs and loose files. It creates a timestamped backup before editing and writes a BOM-free KeyValues file for older SFM parsers. Restart SFM completely afterward. To undo the change, run `Restore_SFM_Gameinfo_Backup.bat`.
-
-This is preferable to copying individual VPK contents because it keeps SFM synchronized with the installed TF2 version. Valve documents `gameinfo.txt` as the file that defines Source search paths, and current TF2's own `gameinfo.txt` mounts its VPKs through those paths. [Valve GameInfo documentation](https://developer.valvesoftware.com/wiki/Gameinfo.txt), [current TF2 gameinfo](https://github.com/SteamDatabase/GameTracking-TF2/blob/master/tf/gameinfo.txt).
-
-If SFM closes immediately after the mount, run `Restore_SFM_Gameinfo_Backup.bat` or `Emergency_Restore_SFM_Gameinfo.bat` before launching SFM again. The emergency BAT restores the newest timestamped backup beside the SFM file.
-
-The mount fixes missing stock models, materials, particles, and sounds. It cannot make an AGR contain an entity that HLAE did not record. Engineer buildings are dynamic entities and may require a separate building track if they are absent from the AGR entirely.
+The older extracted `tf_fix` mount is no longer used. If an older bundle enabled
+it, `Disable_TF_Fix_In_SFM.bat` backs up `gameinfo.txt` and removes only that
+line. It retains the folder and every map. Restart SFM after either change.
 
 ## First setup
 

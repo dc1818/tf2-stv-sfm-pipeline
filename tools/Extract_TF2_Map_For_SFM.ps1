@@ -219,4 +219,4 @@ Write-Host ''
 Write-Host 'Copy this BSP to:'
 Write-Host '  ...\Steam\steamapps\common\SourceFilmmaker\game\usermod\maps'
 Write-Host ('Also remove any loose ' + $mapBaseName + '.nav from that SFM maps folder.')
-Write-Host 'Restart SFM, then load koth_product_final from Create Session.'
+Write-Host ('Restart SFM, then load ' + $mapBaseName + ' from Create Session.')
