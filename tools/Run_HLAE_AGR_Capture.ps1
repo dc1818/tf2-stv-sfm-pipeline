@@ -6,6 +6,8 @@ param(
     [long]$EndTick = -1,
     [string]$HlaePath = '',
     [string]$Tf2Root = '',
+    [string]$ParserDirectory = '',
+    [ValidateSet('auto', 'stv', 'pov')][string]$DemoMode = 'auto',
     [int]$PreRollTicks = 330,
     [int]$TimeoutMinutes = 120
 )
@@ -95,6 +97,35 @@ function Resolve-Tf2Root([string]$Requested) {
     throw 'Team Fortress 2\tf_win64.exe was not found. Set TF2_ROOT to the Team Fortress 2 folder.'
 }
 
+function Resolve-DemoMode([string]$Requested, [string]$DemoPath, [string]$ParsedDirectory) {
+    if ($Requested -eq 'stv' -or $Requested -eq 'pov') {
+        return [pscustomobject]@{ Requested = $Requested; Resolved = $Requested; Source = 'manual selection'; Confidence = 'manual' }
+    }
+    $evidence = New-Object System.Collections.Generic.List[string]
+    if ($ParsedDirectory -and (Test-Path -LiteralPath $ParsedDirectory -PathType Container)) {
+        foreach ($name in @('header.json', 'manifest.json')) {
+            $path = Join-Path $ParsedDirectory $name
+            if (Test-Path -LiteralPath $path -PathType Leaf) {
+                try { $evidence.Add((Get-Content -LiteralPath $path -Raw -ErrorAction Stop)) } catch { }
+            }
+        }
+    }
+    try {
+        $header = New-Object byte[] 2048
+        $stream = [IO.File]::OpenRead($DemoPath)
+        try {
+            $count = $stream.Read($header, 0, $header.Length)
+            if ($count -gt 0) { $evidence.Add([Text.Encoding]::ASCII.GetString($header, 0, $count)) }
+        } finally { $stream.Dispose() }
+    } catch { }
+    foreach ($item in $evidence) {
+        if ($item -match '(?i)\b(source\s*tv|sourcetv|\bstv\b|hltv|gotv)\b') {
+            return [pscustomobject]@{ Requested = 'auto'; Resolved = 'stv'; Source = 'SourceTV marker in demo/parser metadata'; Confidence = 'high' }
+        }
+    }
+    return [pscustomobject]@{ Requested = 'auto'; Resolved = 'pov'; Source = 'no reliable SourceTV marker; conservative POV fallback'; Confidence = 'ambiguous' }
+}
+
 function Resolve-X64Hook([string]$HlaeExe) {
     $root = Split-Path -Parent $HlaeExe
     $hooks = @(Get-ChildItem -LiteralPath $root -Filter 'AfxHookSource.dll' -File -Recurse -ErrorAction SilentlyContinue |
@@ -173,6 +204,8 @@ if (-not (Test-Path -LiteralPath $ProjectDirectory -PathType Container)) {
     [void](New-Item -ItemType Directory -Path $ProjectDirectory)
 }
 $project = (Resolve-Path -LiteralPath $ProjectDirectory).Path
+$demoModeResolution = Resolve-DemoMode $DemoMode $demo $ParserDirectory
+$resolvedDemoMode = $demoModeResolution.Resolved
 
 $captureRows = New-Object System.Collections.Generic.List[object]
 if ($BatchPlanPath) {
@@ -317,6 +350,8 @@ if (Test-Path -LiteralPath $consoleLog -PathType Leaf) {
 Write-Host ''
 Write-Host '=== TF2 retail/HLAE multi-clip animation capture ===' -ForegroundColor Cyan
 Write-Host "Demo:       $demo"
+Write-Host "Demo mode:  $resolvedDemoMode ($($demoModeResolution.Source))"
+if ($demoModeResolution.Confidence -eq 'ambiguous') { Write-Host 'WARNING: Auto detection was ambiguous and selected POV. Choose SourceTV (STV) manually if this is an STV demo.' -ForegroundColor Yellow }
 Write-Host "Clips:      $($captures.Count) in one TF2 process"
 foreach ($capture in $captures) { Write-Host "  Clip $($capture.Index): $($capture.StartTick)-$($capture.EndTick) -> $($capture.FinalAgr)" }
 Write-Host 'AGR rate:   30 fps (required by the AdvancedFX workflow)'
@@ -399,6 +434,11 @@ foreach ($capture in $captures) {
         format = 'tf2-hlae-agr-capture'
         format_version = 2
         source_demo = $demo
+        demo_mode_requested = $demoModeResolution.Requested
+        demo_mode = $resolvedDemoMode
+        demo_mode_detection = $demoModeResolution.Source
+        demo_mode_detection_confidence = $demoModeResolution.Confidence
+        export_scope = if ($resolvedDemoMode -eq 'pov') { 'POV recorder and entities actually present in the demo; unavailable players are not synthesized.' } else { 'SourceTV entities present in the demo.' }
         start_demo_tick = $capture.StartTick
         end_demo_tick = $capture.EndTick
         duration_ticks = $capture.EndTick - $capture.StartTick
