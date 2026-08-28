@@ -17,7 +17,7 @@ $manifestPath = Join-Path $parserRoot 'manifest.json'
 $parserManifest = if (Test-Path -LiteralPath $manifestPath -PathType Leaf) { Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json } else { $null }
 
 $combined = [ordered]@{
-    format = 'tf2-stv-sfm-project'
+    format = 'tf2-demo-sfm-project'
     format_version = 2
     status = 'complete'
     source_demo = (Resolve-Path -LiteralPath $SourceDemo).Path
@@ -48,7 +48,7 @@ $combined = [ordered]@{
         generated_vdm = 'hlae_capture.vdm'
         generated_cfg = 'hlae_bootstrap.cfg'
     }
-    note = 'This project uses the final animation result evaluated by the retail TF2 client during local HLAE demo playback.'
+    note = if ($capture.demo_mode -eq 'pov') { 'POV capture: this project contains the final animation state retail TF2 replayed from the recording. State absent from the POV demo is not synthesized.' } else { 'SourceTV capture: this project contains the final animation state evaluated by retail TF2 during local HLAE demo playback.' }
 }
 $combined | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $project 'project.json') -Encoding UTF8
 Write-Host "Validated and wrote $(Join-Path $project 'project.json')"
