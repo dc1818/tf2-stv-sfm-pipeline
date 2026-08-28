@@ -47,6 +47,7 @@ namespace Tf2StvSfmGui
         private readonly ProgressBar setupProgress = new ProgressBar();
         private TextBox setupLog;
         private readonly TextBox demoBox = new TextBox();
+        private readonly ComboBox demoModeBox = new ComboBox();
         private readonly NumericUpDown newStartTick = new NumericUpDown();
         private readonly Label automaticEnd = new Label();
         private readonly ListBox clipList = new ListBox();
@@ -237,10 +238,21 @@ namespace Tf2StvSfmGui
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
             pipelinePage.Controls.Add(layout);
 
-            layout.Controls.Add(Label("STV demo"), 0, 0);
+            layout.Controls.Add(Label("TF2 demo"), 0, 0);
+            TableLayoutPanel demoSelector = new TableLayoutPanel();
+            demoSelector.Dock = DockStyle.Fill;
+            demoSelector.ColumnCount = 2;
+            demoSelector.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 76));
+            demoSelector.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 24));
             demoBox.Dock = DockStyle.Fill;
             demoBox.TextChanged += delegate { SuggestOutput(); };
-            layout.Controls.Add(demoBox, 1, 0);
+            demoSelector.Controls.Add(demoBox, 0, 0);
+            demoModeBox.Dock = DockStyle.Fill;
+            demoModeBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            demoModeBox.Items.AddRange(new object[] { "Auto detect", "SourceTV (STV)", "POV" });
+            demoModeBox.SelectedIndex = 0;
+            demoSelector.Controls.Add(demoModeBox, 1, 0);
+            layout.Controls.Add(demoSelector, 1, 0);
             Button browse = Button("Browse demo...", 120);
             browse.Click += BrowseDemo;
             layout.Controls.Add(browse, 2, 0);
@@ -286,7 +298,7 @@ namespace Tf2StvSfmGui
             chooseOutput.Click += BrowseOutput;
             layout.Controls.Add(chooseOutput, 2, 4);
 
-            Label explanation = Label("Each queued capture is limited to a fixed 10-second range (667 ticks). Create SFM clip(s) parses the demo once, then records every listed range through retail TF2 + HLAE. Each clip gets its own SFM-ready sfm_import.agr; shared JSON data is kept once in parsed_demo_data.");
+            Label explanation = Label("Choose Auto detect, SourceTV (STV), or POV beside the demo. Auto uses the demo/parser metadata and falls back safely to POV when the header is ambiguous. POV captures only the entities retail TF2 actually replays; it does not invent off-screen players. Each queued capture is limited to a fixed 10-second range (667 ticks). Create SFM clip(s) parses the demo once, then records every listed range through retail TF2 + HLAE. Each clip gets its own SFM-ready sfm_import.agr; shared JSON data is kept once in parsed_demo_data.");
             explanation.MaximumSize = new Size(900, 0);
             explanation.ForeColor = Color.Silver;
             layout.SetColumnSpan(explanation, 3);
@@ -352,6 +364,13 @@ namespace Tf2StvSfmGui
         private string Tf2Root()
         {
             return tf2Box.Text.Trim();
+        }
+
+        private string SelectedDemoMode()
+        {
+            if (demoModeBox.SelectedIndex == 1) return "stv";
+            if (demoModeBox.SelectedIndex == 2) return "pov";
+            return "auto";
         }
 
         private bool HasValidTf2()
@@ -560,7 +579,7 @@ namespace Tf2StvSfmGui
         {
             string executable = Path.Combine(root, "parser", "target", "release", "export_all.exe");
             if (!File.Exists(executable)) throw new FileNotFoundException("Parser is missing. Run Build_GUI_And_Parser.bat once.", executable);
-            Append(jobLog, "[1/3] Parsing all available STV data once...\r\n");
+            Append(jobLog, "[1/3] Parsing available demo data once...\r\n");
             return RunWorker(executable, Quote(demoBox.Text) + " " + Quote(parserDirectory), root, jobLog);
         }
 
@@ -569,7 +588,7 @@ namespace Tf2StvSfmGui
             File.WriteAllText(Path.Combine(root, "HLAE_PATH.txt"), hlaeBox.Text.Trim() + Environment.NewLine);
             string extra = "-DemoPath " + Quote(demoBox.Text) + " -ProjectDirectory " + Quote(batchDirectory) +
                 " -BatchPlanPath " + Quote(planPath) + " -HlaePath " + Quote(hlaeBox.Text.Trim());
-            extra += " -Tf2Root " + Quote(Tf2Root());
+            extra += " -Tf2Root " + Quote(Tf2Root()) + " -ParserDirectory " + Quote(Path.Combine(batchDirectory, "parsed_demo_data")) + " -DemoMode " + Quote(SelectedDemoMode());
             Append(jobLog, "\r\n[2/3] One HLAE/TF2 session will record all " + activeBatchClipCount + " queued clips.\r\n");
             return RunWorker("powershell.exe", PowerShellFile("Run_HLAE_AGR_Capture.ps1", extra), root, jobLog);
         }
