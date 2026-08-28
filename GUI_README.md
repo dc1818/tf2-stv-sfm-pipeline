@@ -1,4 +1,4 @@
-# TF2 STV to SFM GUI
+# TF2 Demo to SFM GUI
 
 Run `Build_GUI_And_Parser.bat` once. After that, open only
 `TF2_STV_SFM_GUI.exe`.
@@ -33,14 +33,14 @@ the selected SFM installation lacks it.
 
 ## Batch clips
 
-On **2. Demo clips**, browse for or drag in a `.dem`. Select the **Output
+On **2. Demo clips**, browse for or drag in a `.dem`. Select **Auto detect**, **SourceTV (STV)**, or **POV** beside the demo path. Auto only selects STV when the demo header or parsed metadata has a SourceTV marker; otherwise it uses the safe POV fallback and logs that decision. Select the explicit mode whenever you know it. Then select the **Output
 location** where you want the batch saved. Every run creates a new timestamped
 batch folder there, so existing batches are not overwritten. Enter a start tick and
 click **+ Add clip**. The GUI automatically creates an end tick 667 ticks
 later: a fixed 10-second range. Repeat for each moment you want to capture.
 
 **Create SFM clip project(s)** parses the demo one time into
-`parsed_demo_data`, then launches retail TF2 and HLAE only once. One generated
+`parsed_demo_data`, then launches retail TF2 and HLAE only once. For POV demos, the export only includes entities/state that TF2 actually replays; it does not fabricate missing players. One generated
 VDM starts and stops a separate AGR recording for every queued range, seeks
 toward the next range, and closes TF2 after the final clip.
 Every clip has its own folder under `clips` and its own `sfm_import.agr` for
