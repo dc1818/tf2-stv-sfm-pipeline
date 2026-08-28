@@ -17,12 +17,17 @@ $manifestPath = Join-Path $parserRoot 'manifest.json'
 $parserManifest = if (Test-Path -LiteralPath $manifestPath -PathType Leaf) { Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json } else { $null }
 
 $combined = [ordered]@{
-    format = 'tf2-stv-sfm-project'
+    format = 'tf2-demo-sfm-project'
     format_version = 2
     status = 'complete'
     source_demo = (Resolve-Path -LiteralPath $SourceDemo).Path
     created_utc = [DateTime]::UtcNow.ToString('o')
     animation_fidelity = 'retail-client-authoritative'
+    demo_mode = $capture.demo_mode
+    demo_mode_requested = $capture.demo_mode_requested
+    demo_mode_detection = $capture.demo_mode_detection
+    demo_mode_detection_confidence = $capture.demo_mode_detection_confidence
+    export_scope = $capture.export_scope
     pipeline = [ordered]@{
         parser = if ($parserManifest) { 'tf-demo-parser export_all' } else { 'not run for capture-only job' }
         animation_capture = 'Retail TF2 x64 demo playback + HLAE AfxHookSource mirv_agr'
@@ -48,7 +53,7 @@ $combined = [ordered]@{
         generated_vdm = 'hlae_capture.vdm'
         generated_cfg = 'hlae_bootstrap.cfg'
     }
-    note = 'This project uses the final animation result evaluated by the retail TF2 client during local HLAE demo playback.'
+    note = if ($capture.demo_mode -eq 'pov') { 'POV capture: this project contains the final animation state retail TF2 replayed from the recording. State absent from the POV demo is not synthesized.' } else { 'SourceTV capture: this project contains the final animation state evaluated by retail TF2 during local HLAE demo playback.' }
 }
 $combined | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $project 'project.json') -Encoding UTF8
 Write-Host "Validated and wrote $(Join-Path $project 'project.json')"

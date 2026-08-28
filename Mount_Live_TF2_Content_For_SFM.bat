@@ -17,4 +17,3 @@ echo.
 echo MOUNT FAILED. The first error above is the useful one.
 pause
 exit /b 1
-
